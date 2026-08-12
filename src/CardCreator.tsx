@@ -1,0 +1,362 @@
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  CARD_TYPES,
+  CARD_TYPE_LABELS,
+  FLOOR_KEYS,
+  FLOOR_LABELS,
+  FONT_FACES,
+  REQUIEM_TYPES,
+  type CardType,
+  type FloorKey,
+} from "./cardAssets"
+import { CARD_HEIGHT, CARD_WIDTH, drawCard, type CardState } from "./drawCard"
+import "./CardCreator.css"
+
+function loadUploadedImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error("Failed to load uploaded image"))
+    img.src = url
+  })
+}
+
+export function CardCreator() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const objectUrlRef = useRef<string | null>(null)
+
+  const [fontsReady, setFontsReady] = useState(false)
+
+  const [type, setType] = useState<CardType>("character")
+  const [title, setTitle] = useState("")
+  const [scaled, setScaled] = useState(true)
+  const [requiem, setRequiem] = useState(false)
+  const [floor, setFloor] = useState<FloorKey>("blank")
+  const [health, setHealth] = useState("")
+  const [damage, setDamage] = useState("")
+  const [mHealth, setMHealth] = useState("")
+  const [mDice, setMDice] = useState("")
+  const [mDamage, setMDamage] = useState("")
+  const [reward, setReward] = useState("")
+  const [body, setBody] = useState("")
+  const [credits, setCredits] = useState(true)
+
+  const [fileName, setFileName] = useState<string | null>(null)
+  const [uploadedImage, setUploadedImage] = useState<HTMLImageElement | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all(
+      FONT_FACES.map(async ({ family, url }) => {
+        const face = new FontFace(family, `url(${url})`)
+        await face.load()
+        document.fonts.add(face)
+      }),
+    ).then(() => {
+      if (!cancelled) setFontsReady(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+    }
+  }, [])
+
+  function handleTypeChange(newType: CardType) {
+    setType(newType)
+    setHealth("")
+    setDamage("")
+    setMHealth("")
+    setMDice("")
+    setMDamage("")
+    setReward("")
+    setFloor("blank")
+    setRequiem(false)
+  }
+
+  function handleUploadClick() {
+    fileInputRef.current?.click()
+  }
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+    const url = URL.createObjectURL(file)
+    objectUrlRef.current = url
+    setFileName(file.name)
+    const img = await loadUploadedImage(url)
+    setUploadedImage(img)
+  }
+
+  const cardState: CardState = useMemo(
+    () => ({
+      type,
+      title,
+      scaled,
+      requiem,
+      floor,
+      health,
+      damage,
+      mHealth,
+      mDice,
+      mDamage,
+      reward,
+      body,
+      credits,
+    }),
+    [type, title, scaled, requiem, floor, health, damage, mHealth, mDice, mDamage, reward, body, credits],
+  )
+
+  useEffect(() => {
+    if (!fontsReady) return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+    drawCard(ctx, cardState, uploadedImage).catch((err) => console.error(err))
+  }, [fontsReady, uploadedImage, cardState])
+
+  function handleDownload() {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const link = document.createElement("a")
+    link.download = "card.png"
+    link.href = canvas.toDataURL("image/png")
+    link.click()
+  }
+
+  const isRequiemType = REQUIEM_TYPES.includes(type)
+  const isMonster = type === "monster"
+  const isCharacter = type === "character"
+
+  return (
+    <div className="wrapper">
+      <div className="preview">
+        <canvas
+          ref={canvasRef}
+          className="card"
+          width={CARD_WIDTH}
+          height={CARD_HEIGHT}
+          style={{ width: 439, height: 614 }}
+        >
+          Your browser does not support the canvas tag.
+        </canvas>
+        <p className="preview-hint">4 Souls Card Creator</p>
+      </div>
+
+      <div id="settings">
+        <div>
+          <div className="field">
+            <label htmlFor="type">Card Type: </label>
+            <select id="type" value={type} onChange={(e) => handleTypeChange(e.target.value as CardType)}>
+              {CARD_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {CARD_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div className="field">
+            <label htmlFor="title">Card Name: </label>
+            <textarea
+              id="title"
+              rows={1}
+              cols={18}
+              maxLength={18}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="file">Image: </label>
+            <div className="field-row">
+              <button id="file" type="button" onClick={handleUploadClick}>
+                Upload File
+              </button>
+              {fileName && <span className="filename">{fileName}</span>}
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={handleFileChange}
+            />
+          </div>
+          <div className="field-row">
+            <label htmlFor="scaled">Scale to fit? </label>
+            <input id="scaled" type="checkbox" checked={scaled} onChange={(e) => setScaled(e.target.checked)} />
+          </div>
+        </div>
+
+        {isRequiemType && (
+          <div>
+            <div className="field-row">
+              <label htmlFor="requiem">Use Requiem Backdrop? </label>
+              <input
+                id="requiem"
+                type="checkbox"
+                checked={requiem}
+                onChange={(e) => setRequiem(e.target.checked)}
+              />
+            </div>
+          </div>
+        )}
+
+        {isMonster && (
+          <div>
+            <div className="field">
+              <label htmlFor="floor">Floor Type: </label>
+              <select id="floor" value={floor} onChange={(e) => setFloor(e.target.value as FloorKey)}>
+                {FLOOR_KEYS.map((f) => (
+                  <option key={f} value={f}>
+                    {FLOOR_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="m-health">Health: </label>
+              <textarea
+                id="m-health"
+                rows={1}
+                cols={1}
+                maxLength={1}
+                value={mHealth}
+                onChange={(e) => setMHealth(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="m-dice">Dice: </label>
+              <textarea
+                id="m-dice"
+                rows={1}
+                cols={1}
+                maxLength={1}
+                value={mDice}
+                onChange={(e) => setMDice(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="m-damage">Damage: </label>
+              <textarea
+                id="m-damage"
+                rows={1}
+                cols={1}
+                maxLength={1}
+                value={mDamage}
+                onChange={(e) => setMDamage(e.target.value)}
+              />
+            </div>
+            <div className="text-wrapper">
+              <div className="field">
+                <label htmlFor="reward">Reward: </label>
+                <textarea
+                  id="reward"
+                  rows={1}
+                  cols={18}
+                  maxLength={18}
+                  value={reward}
+                  onChange={(e) => setReward(e.target.value)}
+                />
+              </div>
+              <div className="info">
+                ?
+                <div className="info-textbox souls">
+                  <span>
+                    Special Characters:
+                    <br />
+                    [s] = +1 Soul.
+                    <br />
+                    [s2] = +2 Souls.
+                    <br />
+                    [c] = ¢ symbol.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isCharacter && (
+          <div>
+            <div className="field">
+              <label htmlFor="health">Health: </label>
+              <textarea
+                id="health"
+                rows={1}
+                cols={1}
+                maxLength={1}
+                value={health}
+                onChange={(e) => setHealth(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="damage">Strength: </label>
+              <textarea
+                id="damage"
+                rows={1}
+                cols={1}
+                maxLength={1}
+                value={damage}
+                onChange={(e) => setDamage(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        <div>
+          <div className="text-wrapper">
+            <div className="field">
+              <label htmlFor="body">Text: </label>
+              <textarea id="body" rows={7} cols={24} spellCheck={false} value={body} onChange={(e) => setBody(e.target.value)} />
+            </div>
+            <div className="info">
+              ?
+              <div className="info-textbox">
+                <span>
+                  Special Characters:
+                  <br />
+                  [tap] = Adds the tap icon at the start of the line.
+                  <br />
+                  [stap] = The Steven version of the tap icon.
+                  <br />
+                  [paid] = Adds the paid icon at the start of the line.
+                  <br />
+                  [lvl] = Adds the level icon at the start of the line.
+                  <br />
+                  [line] = A grey line across the card (can't be the first line).
+                  <br />
+                  [bline] = A black line across the card.
+                  <br />
+                  [c] = Represents the cent symbol (¢).
+                  <br />
+                  g+ = Makes the line grey.
+                  <br />
+                  f20 = Set the font size for the line to 20.
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="field-row">
+            <label htmlFor="credits">Credit: </label>
+            <input id="credits" type="checkbox" checked={credits} onChange={(e) => setCredits(e.target.checked)} />
+          </div>
+          <button id="download" type="button" onClick={handleDownload}>
+            Download as .png
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
