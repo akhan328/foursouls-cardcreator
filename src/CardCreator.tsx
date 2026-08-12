@@ -21,6 +21,25 @@ function loadUploadedImage(url: string): Promise<HTMLImageElement> {
   })
 }
 
+// Tooltips rely on :hover on desktop, but touch screens have no hover, so
+// the icon is also focusable/tappable and toggles the tooltip explicitly.
+function InfoTooltip({ className, children }: { className?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <button
+      type="button"
+      className="info"
+      aria-expanded={open}
+      aria-label="Special characters help"
+      onClick={() => setOpen((o) => !o)}
+      onBlur={() => setOpen(false)}
+    >
+      ?
+      <span className={`info-textbox ${open ? "info-textbox--open" : ""} ${className ?? ""}`}>{children}</span>
+    </button>
+  )
+}
+
 export function CardCreator() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -139,13 +158,7 @@ export function CardCreator() {
   return (
     <div className="wrapper">
       <div className="preview">
-        <canvas
-          ref={canvasRef}
-          className="card"
-          width={CARD_WIDTH}
-          height={CARD_HEIGHT}
-          style={{ width: 439, height: 614 }}
-        >
+        <canvas ref={canvasRef} className="card" width={CARD_WIDTH} height={CARD_HEIGHT}>
           Your browser does not support the canvas tag.
         </canvas>
         <p className="preview-hint">4 Souls Card Creator</p>
@@ -270,20 +283,17 @@ export function CardCreator() {
                   onChange={(e) => setReward(e.target.value)}
                 />
               </div>
-              <div className="info">
-                ?
-                <div className="info-textbox souls">
-                  <span>
-                    Special Characters:
-                    <br />
-                    [s] = +1 Soul.
-                    <br />
-                    [s2] = +2 Souls.
-                    <br />
-                    [c] = ¢ symbol.
-                  </span>
-                </div>
-              </div>
+              <InfoTooltip className="souls">
+                <span>
+                  Special Characters:
+                  <br />
+                  [s] = +1 Soul.
+                  <br />
+                  [s2] = +2 Souls.
+                  <br />
+                  [c] = ¢ symbol.
+                </span>
+              </InfoTooltip>
             </div>
           </div>
         )}
@@ -321,32 +331,29 @@ export function CardCreator() {
               <label htmlFor="body">Text: </label>
               <textarea id="body" rows={7} cols={24} spellCheck={false} value={body} onChange={(e) => setBody(e.target.value)} />
             </div>
-            <div className="info">
-              ?
-              <div className="info-textbox">
-                <span>
-                  Special Characters:
-                  <br />
-                  [tap] = Adds the tap icon at the start of the line.
-                  <br />
-                  [stap] = The Steven version of the tap icon.
-                  <br />
-                  [paid] = Adds the paid icon at the start of the line.
-                  <br />
-                  [lvl] = Adds the level icon at the start of the line.
-                  <br />
-                  [line] = A grey line across the card (can't be the first line).
-                  <br />
-                  [bline] = A black line across the card.
-                  <br />
-                  [c] = Represents the cent symbol (¢).
-                  <br />
-                  g+ = Makes the line grey.
-                  <br />
-                  f20 = Set the font size for the line to 20.
-                </span>
-              </div>
-            </div>
+            <InfoTooltip>
+              <span>
+                Special Characters:
+                <br />
+                [tap] = Adds the tap icon at the start of the line.
+                <br />
+                [stap] = The Steven version of the tap icon.
+                <br />
+                [paid] = Adds the paid icon at the start of the line.
+                <br />
+                [lvl] = Adds the level icon at the start of the line.
+                <br />
+                [line] = A grey line across the card (can't be the first line).
+                <br />
+                [bline] = A black line across the card.
+                <br />
+                [c] = Represents the cent symbol (¢).
+                <br />
+                g+ = Makes the line grey.
+                <br />
+                f20 = Set the font size for the line to 20.
+              </span>
+            </InfoTooltip>
           </div>
           <div className="field-row">
             <label htmlFor="credits">Credit: </label>
