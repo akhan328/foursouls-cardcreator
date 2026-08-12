@@ -145,8 +145,9 @@ export function CardCreator() {
   function handleDownload() {
     const canvas = canvasRef.current
     if (!canvas) return
+    const safeName = title.trim().replace(/[\\/:*?"<>|]+/g, "").trim()
     const link = document.createElement("a")
-    link.download = "card.png"
+    link.download = `${safeName || "card"}.png`
     link.href = canvas.toDataURL("image/png")
     link.click()
   }
