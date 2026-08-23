@@ -146,10 +146,20 @@ export function CardCreator() {
     const canvas = canvasRef.current
     if (!canvas) return
     const safeName = title.trim().replace(/[\\/:*?"<>|]+/g, "").trim()
-    const link = document.createElement("a")
-    link.download = `${safeName || "card"}.png`
-    link.href = canvas.toDataURL("image/png")
-    link.click()
+    // Safari ignores the `download` attribute on data: URIs (it just tries to
+    // navigate to them instead of saving), so a Blob object URL is required
+    // for the download to actually work there.
+    canvas.toBlob((blob) => {
+      if (!blob) return
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.download = `${safeName || "card"}.png`
+      link.href = url
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }, "image/png")
   }
 
   const isRequiemType = REQUIEM_TYPES.includes(type)
