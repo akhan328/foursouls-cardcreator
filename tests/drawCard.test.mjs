@@ -47,7 +47,13 @@ function fakeCtx() {
       const { width } = this.measureText(text)
       texts.push({ text, y, size: parseFloat(this.font), left: x - width / 2, right: x + width / 2 })
     },
-    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    strokeText(text) {
+      calls.push(["strokeText", text, this.strokeStyle])
+    },
+    moveTo(_x, y) {
+      calls.push(["rule", y])
+    },
+    beginPath() {}, lineTo() {}, stroke() {},
   }
 }
 
@@ -186,4 +192,49 @@ test("wrapping never drops or repeats letters", async () => {
   const fits = (line) => line.length <= 10
   assert.deepEqual(wrapText("hi there abcdefghijklmnop end", fits), ["hi there", "abcdefghij", "klmnop end"])
   assert.deepEqual(wrapText("", fits), [""])
+})
+
+const FULL_STATS = { health: "2", damage: "1", mHealth: "3", mDice: "4", mDamage: "5", reward: "[s]6[c]" }
+
+test("a card only shows the stats its own type uses", async () => {
+  const shown = async (type) => {
+    const ctx = fakeCtx()
+    await drawCard(ctx, { ...blank, ...FULL_STATS, type }, null)
+    assert.equal(ctx.calls.some((c) => c[1]?.path?.includes("soul-")), type === "monster", `${type} soul`)
+    return ctx.texts.map((t) => t.text).filter(Boolean)
+  }
+  assert.deepEqual(await shown("character"), ["2", "1"])
+  assert.deepEqual(await shown("monster"), ["3", "4", "5", "6¢", "+"])
+  for (const type of ["item-active", "eternal-passive", "loot", "loot-trinket"]) assert.deepEqual(await shown(type), [])
+})
+
+test("two-digit health and damage are limited to their slots", async () => {
+  const limits = async (type) => {
+    const ctx = fakeCtx()
+    await drawCard(ctx, { ...blank, type, health: "10", damage: "10", mHealth: "10", mDamage: "10" }, null)
+    return ctx.calls.filter((c) => c[0] === "fillText" && c[1] === "10").map((c) => c[4])
+  }
+  for (const type of ["character", "monster"]) {
+    const found = await limits(type)
+    assert.equal(found.length, 2)
+    for (const limit of found) assert.ok(limit <= 76, `${type} limit is ${limit}`)
+  }
+})
+
+test("a line code on the first line draws a line above the text", async () => {
+  for (const code of ["[line]", "[bline]"]) {
+    const { ctx, lines } = await bodyLines(`${code}\nLoot 1.`)
+    assert.deepEqual(lines.map((l) => l.text), ["Loot 1."])
+    const [, ruleY] = ctx.calls.find((c) => c[0] === "rule")
+    assert.ok(ruleY >= 780, `line sits above the box at ${ruleY}`)
+    assert.ok(ruleY < lines[0].y - lines[0].size * 0.7, `line at ${ruleY} crosses text at ${lines[0].y}`)
+  }
+})
+
+test("the credit has a light outline so it shows on dark art", async () => {
+  const ctx = fakeCtx()
+  await drawCard(ctx, { ...blank, credits: true }, null)
+  const outline = ctx.calls.findIndex((c) => c[0] === "strokeText" && c[1].startsWith("Made with") && c[2] === "white")
+  const fill = ctx.calls.findIndex((c) => c[0] === "fillText" && c[1].startsWith("Made with"))
+  assert.ok(outline >= 0 && outline < fill)
 })

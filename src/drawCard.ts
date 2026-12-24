@@ -110,42 +110,42 @@ export async function drawCard(
   ctx.textAlign = "center"
   ctx.fillText(state.title, px(220), px(55), px(350))
 
-  ctx.font = `${px(58)}px EndFont`
-  ctx.textAlign = "left"
-  ctx.fillText(state.health, px(176), px(406))
-  ctx.fillText(state.damage, px(282), px(406))
+  // Stats typed for another card type are kept in the form, so draw only this type's.
+  // The last number is the space beside each icon; two digits squeeze to fit it.
+  if (type === "character") {
+    ctx.font = `${px(58)}px EndFont`
+    ctx.textAlign = "left"
+    ctx.fillText(state.health, px(176), px(406), px(38))
+    ctx.fillText(state.damage, px(282), px(406), px(36))
+  } else if (type === "monster") {
+    ctx.font = `${px(58)}px EndFont`
+    ctx.fillText(state.mHealth, px(142), px(406), px(38))
+    ctx.fillText(state.mDice, px(236), px(406))
+    ctx.fillText(state.mDamage, px(338), px(406), px(34))
 
-  ctx.textAlign = "center"
-  ctx.fillText(state.mHealth, px(142), px(406))
-  ctx.fillText(state.mDice, px(236), px(406))
-  ctx.fillText(state.mDamage, px(338), px(406))
-
-  ctx.font = `${px(34)}px BodyFont`
-  let reward = state.reward.replaceAll("[c]", "¢")
-  let rewardWidth = px(270)
-  if (reward.startsWith("[s]")) {
-    reward = reward.slice(3)
-    rewardWidth = px(215) // the soul covers the right end of the bar
-    const img = await load(SOUL_ICONS.one)
-    ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-  } else if (reward.startsWith("[s2]")) {
-    reward = reward.slice(4)
-    rewardWidth = px(215)
-    const img = await load(SOUL_ICONS.two)
-    ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-  }
-  ctx.fillText(reward, px(220), px(578), rewardWidth)
-
-  if (type === "monster") {
     ctx.font = `${px(34)}px BodyFont`
+    let reward = state.reward.replaceAll("[c]", "¢")
+    let rewardWidth = px(270)
+    if (reward.startsWith("[s]")) {
+      reward = reward.slice(3)
+      rewardWidth = px(215) // the soul covers the right end of the bar
+      const img = await load(SOUL_ICONS.one)
+      ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
+    } else if (reward.startsWith("[s2]")) {
+      reward = reward.slice(4)
+      rewardWidth = px(215)
+      const img = await load(SOUL_ICONS.two)
+      ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
+    }
+    ctx.fillText(reward, px(220), px(578), rewardWidth)
     ctx.fillText("+", px(256), px(408))
   }
 
   // Read each line's codes once; the layout below may take a few tries to fit.
   const bodyLines: { rule?: string; icon?: HTMLImageElement; color: string; size: number; text: string }[] = []
-  for (const [i, raw] of state.body.split("\n").entries()) {
+  for (const raw of state.body.split("\n")) {
     const code = raw.trim()
-    if (i > 0 && (code === "[line]" || code === "[bline]")) {
+    if (code === "[line]" || code === "[bline]") {
       const rule = code === "[line]" ? "rgba(1, 1, 1, 0.25)" : "rgb(0, 0, 0)"
       bodyLines.push({ rule, color: "", size: 0, text: "" })
       continue
@@ -175,9 +175,8 @@ export async function drawCard(
     const draws: (() => void)[] = []
     let x = px(220)
     let maxWidth = px(350)
-    let height = 0
+    let height = -px(25) // one normal line up, so the first line lands at startingHeight
     let bottom = 0
-    let first = true
     let nextIconHeight = 0
     for (const { rule, icon, color, size, text } of bodyLines) {
       if (rule) {
@@ -196,8 +195,7 @@ export async function drawCard(
       }
       const lineHeight = Math.floor((px(size) * scale) / 1.2)
       // A big first line starts lower, so it grows into the box and not over the picture.
-      let next = first ? Math.max(0, lineHeight - px(25)) : height + lineHeight
-      first = false
+      let next = Math.max(0, height + lineHeight)
       if (icon) {
         // Everything from the first icon down keeps clear of the icon column.
         x = px(230)
@@ -240,6 +238,11 @@ export async function drawCard(
   if (state.credits) {
     ctx.fillStyle = "black"
     ctx.font = `${px(10)}px Arial`
+    // The outline keeps it readable on dark art.
+    ctx.strokeStyle = "white"
+    ctx.lineWidth = px(2)
+    ctx.lineJoin = "round"
+    ctx.strokeText("Made with 4-Souls Card Creator", px(364), px(612))
     ctx.fillText("Made with 4-Souls Card Creator", px(364), px(612))
   }
 }

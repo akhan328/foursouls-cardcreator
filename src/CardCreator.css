@@ -86,7 +86,8 @@
   gap: 3px;
 }
 
-.field textarea:not([cols="1"]),
+.field textarea,
+.field input[type="text"],
 .field select {
   width: 100%;
 }
@@ -113,7 +114,8 @@ input[type="checkbox"] {
   flex: none;
 }
 
-textarea {
+textarea,
+input[type="text"] {
   resize: none;
   vertical-align: top;
   border-radius: 4px;
@@ -124,9 +126,7 @@ textarea {
   font-size: max(16px, 1em);
 }
 
-textarea[cols="1"] {
-  min-width: 44px;
-  min-height: 32px;
+.stat {
   text-align: center;
 }
 

@@ -88,18 +88,6 @@ export function CardCreator() {
     }
   }, [])
 
-  function handleTypeChange(newType: CardType) {
-    setType(newType)
-    setHealth("")
-    setDamage("")
-    setMHealth("")
-    setMDice("")
-    setMDamage("")
-    setReward("")
-    setFloor("blank")
-    setRequiem(false)
-  }
-
   function handleUploadClick() {
     fileInputRef.current?.click()
   }
@@ -196,7 +184,7 @@ export function CardCreator() {
         <div>
           <div className="field">
             <label htmlFor="type">Card Type: </label>
-            <select id="type" value={type} onChange={(e) => handleTypeChange(e.target.value as CardType)}>
+            <select id="type" value={type} onChange={(e) => setType(e.target.value as CardType)}>
               {CARD_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {CARD_TYPE_LABELS[t]}
@@ -209,10 +197,9 @@ export function CardCreator() {
         <div>
           <div className="field">
             <label htmlFor="title">Card Name: </label>
-            <textarea
+            <input
               id="title"
-              rows={1}
-              cols={18}
+              type="text"
               maxLength={18}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -273,21 +260,21 @@ export function CardCreator() {
             </div>
             <div className="field">
               <label htmlFor="m-health">Health: </label>
-              <textarea
+              <input
                 id="m-health"
-                rows={1}
-                cols={1}
-                maxLength={1}
+                type="text"
+                className="stat"
+                maxLength={2}
                 value={mHealth}
                 onChange={(e) => setMHealth(e.target.value)}
               />
             </div>
             <div className="field">
               <label htmlFor="m-dice">Dice: </label>
-              <textarea
+              <input
                 id="m-dice"
-                rows={1}
-                cols={1}
+                type="text"
+                className="stat"
                 maxLength={1}
                 value={mDice}
                 onChange={(e) => setMDice(e.target.value)}
@@ -295,11 +282,11 @@ export function CardCreator() {
             </div>
             <div className="field">
               <label htmlFor="m-damage">Damage: </label>
-              <textarea
+              <input
                 id="m-damage"
-                rows={1}
-                cols={1}
-                maxLength={1}
+                type="text"
+                className="stat"
+                maxLength={2}
                 value={mDamage}
                 onChange={(e) => setMDamage(e.target.value)}
               />
@@ -307,10 +294,9 @@ export function CardCreator() {
             <div className="text-wrapper">
               <div className="field">
                 <label htmlFor="reward">Reward: </label>
-                <textarea
+                <input
                   id="reward"
-                  rows={1}
-                  cols={18}
+                  type="text"
                   maxLength={18}
                   value={reward}
                   onChange={(e) => setReward(e.target.value)}
@@ -335,22 +321,22 @@ export function CardCreator() {
           <div>
             <div className="field">
               <label htmlFor="health">Health: </label>
-              <textarea
+              <input
                 id="health"
-                rows={1}
-                cols={1}
-                maxLength={1}
+                type="text"
+                className="stat"
+                maxLength={2}
                 value={health}
                 onChange={(e) => setHealth(e.target.value)}
               />
             </div>
             <div className="field">
               <label htmlFor="damage">Strength: </label>
-              <textarea
+              <input
                 id="damage"
-                rows={1}
-                cols={1}
-                maxLength={1}
+                type="text"
+                className="stat"
+                maxLength={2}
                 value={damage}
                 onChange={(e) => setDamage(e.target.value)}
               />
@@ -376,7 +362,7 @@ export function CardCreator() {
                 <br />
                 [lvl] = Adds the level icon at the start of the line.
                 <br />
-                [line] = A grey line across the card (can't be the first line).
+                [line] = A grey line across the card.
                 <br />
                 [bline] = A black line across the card.
                 <br />
