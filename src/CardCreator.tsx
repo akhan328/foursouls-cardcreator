@@ -12,13 +12,18 @@ import {
 import { CARD_HEIGHT, CARD_WIDTH, drawCard, type CardState } from "./drawCard"
 import "./CardCreator.css"
 
-function loadUploadedImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error("Failed to load uploaded image"))
-    img.src = url
-  })
+async function loadUploadedImage(file: File): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(file)
+  try {
+    return await new Promise((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error("Failed to load uploaded image"))
+      img.src = url
+    })
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 // Tooltips rely on :hover on desktop, but touch screens have no hover, so
@@ -43,7 +48,6 @@ function InfoTooltip({ className, children }: { className?: string; children: Re
 export function CardCreator() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const objectUrlRef = useRef<string | null>(null)
 
   const [fontsReady, setFontsReady] = useState(false)
 
@@ -63,26 +67,24 @@ export function CardCreator() {
 
   const [fileName, setFileName] = useState<string | null>(null)
   const [uploadedImage, setUploadedImage] = useState<HTMLImageElement | null>(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [drawFailed, setDrawFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    Promise.all(
+    Promise.allSettled(
       FONT_FACES.map(async ({ family, url }) => {
         const face = new FontFace(family, `url(${url})`)
         await face.load()
         document.fonts.add(face)
       }),
-    ).then(() => {
+    ).then((results) => {
+      for (const r of results) if (r.status === "rejected") console.error(r.reason)
+      // A missing font falls back to a plain one, which beats a blank card.
       if (!cancelled) setFontsReady(true)
     })
     return () => {
       cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
     }
   }, [])
 
@@ -106,12 +108,14 @@ export function CardCreator() {
     const file = e.target.files?.[0]
     e.target.value = ""
     if (!file) return
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
-    const url = URL.createObjectURL(file)
-    objectUrlRef.current = url
-    setFileName(file.name)
-    const img = await loadUploadedImage(url)
-    setUploadedImage(img)
+    try {
+      setUploadedImage(await loadUploadedImage(file))
+      setFileName(file.name)
+      setUploadError(null)
+    } catch (err) {
+      console.error(err)
+      setUploadError(`Couldn't open "${file.name}". Try a PNG or JPG.`)
+    }
   }
 
   const cardState: CardState = useMemo(
@@ -139,7 +143,15 @@ export function CardCreator() {
     if (!canvas) return
     const ctx = canvas.getContext("2d")
     if (!ctx) return
-    drawCard(ctx, cardState, uploadedImage).catch((err) => console.error(err))
+    const controller = new AbortController()
+    drawCard(ctx, cardState, uploadedImage, controller.signal)
+      .then(() => setDrawFailed(false))
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        console.error(err)
+        setDrawFailed(true)
+      })
+    return () => controller.abort()
   }, [fontsReady, uploadedImage, cardState])
 
   function handleDownload() {
@@ -172,6 +184,11 @@ export function CardCreator() {
         <canvas ref={canvasRef} className="card" width={CARD_WIDTH} height={CARD_HEIGHT}>
           Your browser does not support the canvas tag.
         </canvas>
+        {drawFailed && (
+          <p className="error" role="alert">
+            Some card art didn't load. Check your connection, then change any setting to try again.
+          </p>
+        )}
         <p className="preview-hint">4 Souls Card Creator</p>
       </div>
 
@@ -209,6 +226,11 @@ export function CardCreator() {
               </button>
               {fileName && <span className="filename">{fileName}</span>}
             </div>
+            {uploadError && (
+              <p className="error" role="alert">
+                {uploadError}
+              </p>
+            )}
             <input
               ref={fileInputRef}
               type="file"

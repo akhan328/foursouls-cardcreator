@@ -143,6 +143,7 @@ button {
   border-radius: 4px;
   border: 1px solid #c9c7d1;
   background: #fff;
+  color: inherit;
   padding: 8px 12px;
   font: inherit;
   cursor: pointer;
@@ -227,6 +228,13 @@ button:hover {
 
 .info-textbox.souls {
   width: min(140px, calc(100vw - 48px));
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: #b00020;
+  overflow-wrap: anywhere;
 }
 
 .filename {

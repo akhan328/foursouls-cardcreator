@@ -173,7 +173,10 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
     pending = new Promise((resolve, reject) => {
       const img = new Image()
       img.onload = () => resolve(img)
-      img.onerror = () => reject(new Error(`Failed to load image: ${src}`))
+      img.onerror = () => {
+        imageCache.delete(src) // so the next drawing tries again
+        reject(new Error(`Failed to load image: ${src}`))
+      }
       img.src = src
     })
     imageCache.set(src, pending)

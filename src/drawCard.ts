@@ -22,6 +22,9 @@ export const CARD_HEIGHT = 614 * SCALE
 
 const px = (n: number) => n * SCALE
 
+// Icons are drawn 60px tall; this keeps two of them from touching.
+const ICON_SPACING = 58
+
 export interface CardState {
   type: CardType
   title: string
@@ -44,7 +47,16 @@ export async function drawCard(
   ctx: CanvasRenderingContext2D,
   state: CardState,
   uploadedImage: HTMLImageElement | null,
+  signal?: AbortSignal,
 ) {
+  // Art loads at its own pace, so stop here once a newer drawing has started;
+  // otherwise this one would paint its old settings over the new card.
+  const load = async (src: string) => {
+    const img = await loadImage(src)
+    signal?.throwIfAborted()
+    return img
+  }
+
   const { type } = state
   ctx.clearRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
   ctx.fillStyle = "black"
@@ -53,46 +65,44 @@ export async function drawCard(
     if (state.requiem) {
       const src = REQUIEM_BACKDROP[type]
       if (src) {
-        const img = await loadImage(src)
+        const img = await load(src)
         ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
       }
     }
   } else if (type === "loot" || type === "loot-trinket") {
     const src = LOOT_BACKDROP[type]
     if (src) {
-      const img = await loadImage(src)
+      const img = await load(src)
       ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
     }
   } else if (type === "monster") {
     if (state.floor !== "blank") {
       const src = FLOOR_BACKDROPS[state.floor]
       if (src) {
-        const img = await loadImage(src)
+        const img = await load(src)
         ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
       }
     }
   }
 
   if (uploadedImage) {
-    if (BOXED_IMAGE_TYPES.includes(type)) {
-      if (state.scaled) {
-        ctx.drawImage(uploadedImage, px(35), px(65), px(370), px(325))
-      } else {
-        ctx.drawImage(uploadedImage, px(35), px(65))
-      }
+    const [x, y, w, h] = BOXED_IMAGE_TYPES.includes(type)
+      ? [px(35), px(65), px(370), px(325)]
+      : [0, 0, CARD_WIDTH, CARD_HEIGHT]
+    const { naturalWidth, naturalHeight } = uploadedImage
+    if (state.scaled) {
+      // Fill the box and crop the overhang evenly, so the picture never stretches.
+      const zoom = Math.max(w / naturalWidth, h / naturalHeight)
+      const [sw, sh] = [w / zoom, h / zoom]
+      ctx.drawImage(uploadedImage, (naturalWidth - sw) / 2, (naturalHeight - sh) / 2, sw, sh, x, y, w, h)
     } else {
-      // character, monster, loot
-      if (state.scaled) {
-        ctx.drawImage(uploadedImage, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-      } else {
-        ctx.drawImage(uploadedImage, 0, 0)
-      }
+      ctx.drawImage(uploadedImage, x, y, px(naturalWidth), px(naturalHeight))
     }
   }
 
   const startingHeight = type === "character" || type === "monster" ? px(440) : px(416)
 
-  const frame = await loadImage(CARD_FRAME[type])
+  const frame = await load(CARD_FRAME[type])
   ctx.drawImage(frame, 0, 0, CARD_WIDTH, CARD_HEIGHT)
 
   ctx.fillStyle = "black"
@@ -114,11 +124,11 @@ export async function drawCard(
   let reward = state.reward.replaceAll("[c]", "¢")
   if (reward.startsWith("[s]")) {
     reward = reward.slice(3)
-    const img = await loadImage(SOUL_ICONS.one)
+    const img = await load(SOUL_ICONS.one)
     ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
   } else if (reward.startsWith("[s2]")) {
     reward = reward.slice(4)
-    const img = await loadImage(SOUL_ICONS.two)
+    const img = await load(SOUL_ICONS.two)
     ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
   }
   ctx.fillText(reward, px(220), px(578))
@@ -132,6 +142,7 @@ export async function drawCard(
   let hasIcon = false
   let height = 0
   let first = true
+  let nextIconHeight = 0
   for (let i = 0; i < lines.length; i++) {
     let line = wrapText(lines[i], 27)
     let size = 30
@@ -148,10 +159,10 @@ export async function drawCard(
       ctx.stroke()
       continue
     }
+    let tag: HTMLImageElement | null = null
     for (const icon in ICON_TAGS) {
       if (line.startsWith(icon)) {
-        const tag = await loadImage(ICON_TAGS[icon])
-        ctx.drawImage(tag, px(20), px(414) + i * px(26), px(60), px(60))
+        tag = await load(ICON_TAGS[icon])
         line = line.slice(icon.length)
         hasIcon = true
         break
@@ -170,9 +181,16 @@ export async function drawCard(
     }
     ctx.textAlign = "center"
     ctx.font = `${px(size)}px BodyFont`
+    const toAdd = Math.floor(px(size) / 1.2)
+    if (tag) {
+      const tagHeight = Math.max(first ? 0 : height + toAdd, nextIconHeight)
+      ctx.drawImage(tag, px(20), startingHeight - px(26) + tagHeight, px(60), px(60))
+      nextIconHeight = tagHeight + px(ICON_SPACING)
+      // Move the text down with its icon.
+      if (!first) height = tagHeight - toAdd
+    }
     for (const rawSubline of line.split("\n")) {
       const subline = rawSubline.replaceAll("[c]", "¢")
-      const toAdd = Math.floor(px(size) / 1.2)
       if (!first) {
         height += toAdd
       } else {
