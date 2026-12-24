@@ -20,6 +20,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The site doesn't use the 752 MB of original art in assets-source.
+          sparse-checkout: |
+            /*
+            !/assets-source/
+          sparse-checkout-cone-mode: false
 
       - name: Set up Node
         uses: actions/setup-node@v4
