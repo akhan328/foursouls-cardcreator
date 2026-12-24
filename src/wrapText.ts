@@ -1,36 +1,24 @@
-// Ported from the original 4-Souls Card Creator's wrapText (jaemspio.github.io/card-creator.html).
-export function wrapText(str = "", max = 10): string {
-  let ret = ""
-  for (const line of str.split("\n")) {
-    let cur = ""
-    const list = line.split(" ")
-    for (let i = 0; i < list.length; i++) {
-      const word = list[i]
-      if (word.length >= max) {
-        for (let j = 0; j < word.length; j++) {
-          if ((j + 1) % max === 0) {
-            ret += cur + "\n"
-            cur = ""
-          }
-          cur += word[j]
-        }
-        cur += " "
-        continue
-      }
-      if (Math.floor((cur.length + word.length) / max) > 0) {
-        let toAdd = ""
-        for (let j = i; j < list.length; j++) {
-          toAdd += list[j] + " "
-        }
-        cur += "\n" + wrapText(toAdd, max)
-        break
-      }
-      cur += word + " "
+// Splits text into lines that fit, breaking inside a word only when the word
+// is too wide for a line of its own.
+export function wrapText(text: string, fits: (line: string) => boolean): string[] {
+  const lines: string[] = []
+  let line: string | null = null
+  for (const word of text.trimEnd().split(" ")) {
+    const longer: string = line === null ? word : `${line} ${word}`
+    if (fits(longer)) {
+      line = longer
+      continue
     }
-    ret += cur + "\n"
+    if (line !== null) lines.push(line)
+    line = ""
+    for (const letter of word) {
+      if (line && !fits(line + letter)) {
+        lines.push(line)
+        line = ""
+      }
+      line += letter
+    }
   }
-  while (ret[ret.length - 1] === "\n" || ret[ret.length - 1] === " ") {
-    ret = ret.slice(0, -1)
-  }
-  return ret
+  lines.push(line ?? "")
+  return lines
 }

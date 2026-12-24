@@ -108,7 +108,7 @@ export async function drawCard(
   ctx.fillStyle = "black"
   ctx.font = `${px(32)}px TitleFont`
   ctx.textAlign = "center"
-  ctx.fillText(state.title, px(220), px(55))
+  ctx.fillText(state.title, px(220), px(55), px(350))
 
   ctx.font = `${px(58)}px EndFont`
   ctx.textAlign = "left"
@@ -122,83 +122,120 @@ export async function drawCard(
 
   ctx.font = `${px(34)}px BodyFont`
   let reward = state.reward.replaceAll("[c]", "¢")
+  let rewardWidth = px(270)
   if (reward.startsWith("[s]")) {
     reward = reward.slice(3)
+    rewardWidth = px(215) // the soul covers the right end of the bar
     const img = await load(SOUL_ICONS.one)
     ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
   } else if (reward.startsWith("[s2]")) {
     reward = reward.slice(4)
+    rewardWidth = px(215)
     const img = await load(SOUL_ICONS.two)
     ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
   }
-  ctx.fillText(reward, px(220), px(578))
+  ctx.fillText(reward, px(220), px(578), rewardWidth)
 
   if (type === "monster") {
     ctx.font = `${px(34)}px BodyFont`
     ctx.fillText("+", px(256), px(408))
   }
 
-  const lines = state.body.split("\n")
-  let hasIcon = false
-  let height = 0
-  let first = true
-  let nextIconHeight = 0
-  for (let i = 0; i < lines.length; i++) {
-    let line = wrapText(lines[i], 27)
-    let size = 30
-    const trimmed = line.trim()
-    if ((trimmed === "[line]" || trimmed === "[bline]") && i > 0) {
-      ctx.strokeStyle = "rgba(1, 1, 1, 0.25)"
-      if (trimmed === "[bline]") ctx.strokeStyle = "rgb(0, 0, 0)"
-      height += px(4)
-      ctx.lineWidth = px(3)
-      ctx.lineCap = "round"
-      ctx.beginPath()
-      ctx.moveTo(px(90), startingHeight + height)
-      ctx.lineTo(px(360), startingHeight + height)
-      ctx.stroke()
+  // Read each line's codes once; the layout below may take a few tries to fit.
+  const bodyLines: { rule?: string; icon?: HTMLImageElement; color: string; size: number; text: string }[] = []
+  for (const [i, raw] of state.body.split("\n").entries()) {
+    const code = raw.trim()
+    if (i > 0 && (code === "[line]" || code === "[bline]")) {
+      const rule = code === "[line]" ? "rgba(1, 1, 1, 0.25)" : "rgb(0, 0, 0)"
+      bodyLines.push({ rule, color: "", size: 0, text: "" })
       continue
     }
-    let tag: HTMLImageElement | null = null
-    for (const icon in ICON_TAGS) {
-      if (line.startsWith(icon)) {
-        tag = await load(ICON_TAGS[icon])
-        line = line.slice(icon.length)
-        hasIcon = true
-        break
-      }
-    }
-    if (line.startsWith("g+")) {
-      ctx.fillStyle = "rgb(150, 150, 150)"
-      line = line.slice(2)
-    } else {
-      ctx.fillStyle = "black"
-    }
-    if (line.startsWith("f") && line.search(/\d+/) === 1) {
-      const match = line.match(/\d+/)![0]
-      size = +match
-      line = line.slice(match.length + 1)
-    }
-    ctx.textAlign = "center"
-    ctx.font = `${px(size)}px BodyFont`
-    const toAdd = Math.floor(px(size) / 1.2)
+    let text = raw
+    let icon: HTMLImageElement | undefined
+    const tag = Object.keys(ICON_TAGS).find((t) => text.startsWith(t))
     if (tag) {
-      const tagHeight = Math.max(first ? 0 : height + toAdd, nextIconHeight)
-      ctx.drawImage(tag, px(20), startingHeight - px(26) + tagHeight, px(60), px(60))
-      nextIconHeight = tagHeight + px(ICON_SPACING)
-      // Move the text down with its icon.
-      if (!first) height = tagHeight - toAdd
+      icon = await load(ICON_TAGS[tag])
+      text = text.slice(tag.length)
     }
-    for (const rawSubline of line.split("\n")) {
-      const subline = rawSubline.replaceAll("[c]", "¢")
-      if (!first) {
-        height += toAdd
-      } else {
-        first = false
-      }
-      ctx.fillText(subline, px(220) + px(10) * Number(hasIcon), startingHeight + height)
+    let color = "black"
+    if (text.startsWith("g+")) {
+      color = "rgb(150, 150, 150)"
+      text = text.slice(2)
     }
+    let size = 30
+    const sizeCode = text.match(/^f(\d+)/)
+    if (sizeCode) {
+      size = +sizeCode[1]
+      text = text.slice(sizeCode[0].length)
+    }
+    bodyLines.push({ icon, color, size, text: text.replaceAll("[c]", "¢") })
   }
+
+  const layOutBody = (scale: number) => {
+    const draws: (() => void)[] = []
+    let x = px(220)
+    let maxWidth = px(350)
+    let height = 0
+    let bottom = 0
+    let first = true
+    let nextIconHeight = 0
+    for (const { rule, icon, color, size, text } of bodyLines) {
+      if (rule) {
+        height += px(4) * scale
+        const y = startingHeight + height
+        draws.push(() => {
+          ctx.strokeStyle = rule
+          ctx.lineWidth = px(3)
+          ctx.lineCap = "round"
+          ctx.beginPath()
+          ctx.moveTo(px(90), y)
+          ctx.lineTo(px(360), y)
+          ctx.stroke()
+        })
+        continue
+      }
+      const lineHeight = Math.floor((px(size) * scale) / 1.2)
+      // A big first line starts lower, so it grows into the box and not over the picture.
+      let next = first ? Math.max(0, lineHeight - px(25)) : height + lineHeight
+      first = false
+      if (icon) {
+        // Everything from the first icon down keeps clear of the icon column.
+        x = px(230)
+        maxWidth = px(292)
+        next = Math.max(next, nextIconHeight)
+        const top = startingHeight + next - px(26) * scale
+        draws.push(() => ctx.drawImage(icon, px(20), top, px(60) * scale, px(60) * scale))
+        nextIconHeight = next + px(ICON_SPACING) * scale
+        bottom = Math.max(bottom, top + px(ICON_SPACING) * scale)
+      }
+      const font = `${px(size) * scale}px BodyFont`
+      ctx.font = font
+      const lineX = x
+      for (const line of wrapText(text, (l) => ctx.measureText(l).width <= maxWidth)) {
+        height = next
+        next += lineHeight
+        const y = startingHeight + height
+        bottom = Math.max(bottom, y)
+        draws.push(() => {
+          ctx.font = font
+          ctx.fillStyle = color
+          ctx.fillText(line, lineX, y)
+        })
+      }
+    }
+    return { draws, bottom }
+  }
+
+  const textBottom = type === "monster" ? px(534) : px(580)
+  let scale = 1
+  let layout = layOutBody(scale)
+  // shortcut: stops shrinking at 20%, already too small to read; a longer text needs editing.
+  while (layout.bottom > textBottom && scale > 0.2) {
+    scale *= 0.95
+    layout = layOutBody(scale)
+  }
+  ctx.textAlign = "center"
+  for (const draw of layout.draws) draw()
 
   if (state.credits) {
     ctx.fillStyle = "black"
