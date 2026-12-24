@@ -196,6 +196,10 @@ button:hover {
   position: relative;
 }
 
+.info:hover {
+  background-color: grey;
+}
+
 .info:hover > .info-textbox,
 .info-textbox--open {
   visibility: visible;
@@ -244,4 +248,58 @@ button:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 200px;
+}
+
+/* A full card leaves no room for the form on an upright phone, so only its lower
+   part (stats and text) stays pinned while the rest scrolls away. */
+@media (max-width: 480px) {
+  :root {
+    --card-width: calc(100vw - 24px);
+    scroll-padding-top: calc(var(--card-width) * 0.55 + 32px);
+  }
+
+  .preview {
+    position: sticky;
+    top: calc(var(--card-width) * -0.85);
+    z-index: 1;
+    gap: 4px;
+    padding-bottom: 6px;
+    background: #f4f3ec;
+    box-shadow: 0 0 0 3px #f4f3ec; /* hides the edges of fields passing behind */
+  }
+
+  .preview-hint {
+    margin: 0;
+  }
+}
+
+/* No room above the ? button on small screens, so its help opens along the bottom. */
+@media (max-width: 720px), (max-height: 500px) {
+  .info-textbox,
+  .info-textbox.souls {
+    position: fixed;
+    inset: auto 12px 12px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100% - 24px);
+    overflow-y: auto;
+  }
+}
+
+/* Room for a finger, about 44px, without making the controls look bigger. */
+@media (pointer: coarse) {
+  .info::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+
+  .field-row label {
+    padding: 11px 0;
+  }
+
+  input[type="checkbox"] {
+    width: 28px;
+    height: 28px;
+  }
 }
