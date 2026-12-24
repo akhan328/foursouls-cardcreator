@@ -2,14 +2,19 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import {
   CARD_TYPES,
   CARD_TYPE_LABELS,
+  EVENT_LABELS,
   FLOOR_KEYS,
   FLOOR_LABELS,
   FONT_FACES,
+  MONSTER_TYPES,
   REQUIEM_TYPES,
+  ROOM_LABELS,
   type CardType,
+  type EventKey,
   type FloorKey,
+  type RoomKey,
 } from "./cardAssets"
-import { CARD_HEIGHT, CARD_WIDTH, drawCard, type CardState } from "./drawCard"
+import { SCALE, cardLayout, drawCard, type CardState } from "./drawCard"
 import "./CardCreator.css"
 
 async function loadUploadedImage(file: File): Promise<HTMLImageElement> {
@@ -56,6 +61,8 @@ export function CardCreator() {
   const [scaled, setScaled] = useState(true)
   const [requiem, setRequiem] = useState(false)
   const [floor, setFloor] = useState<FloorKey>("blank")
+  const [event, setEvent] = useState<EventKey>("blank")
+  const [room, setRoom] = useState<RoomKey>("blank")
   const [health, setHealth] = useState("")
   const [damage, setDamage] = useState("")
   const [mHealth, setMHealth] = useState("")
@@ -113,6 +120,8 @@ export function CardCreator() {
       scaled,
       requiem,
       floor,
+      event,
+      room,
       health,
       damage,
       mHealth,
@@ -122,7 +131,7 @@ export function CardCreator() {
       body,
       credits,
     }),
-    [type, title, scaled, requiem, floor, health, damage, mHealth, mDice, mDamage, reward, body, credits],
+    [type, title, scaled, requiem, floor, event, room, health, damage, mHealth, mDice, mDamage, reward, body, credits],
   )
 
   useEffect(() => {
@@ -142,34 +151,34 @@ export function CardCreator() {
     return () => controller.abort()
   }, [fontsReady, uploadedImage, cardState])
 
-  function handleDownload() {
+  async function handleDownload() {
     const canvas = canvasRef.current
     if (!canvas) return
     const safeName = title.trim().replace(/[\\/:*?"<>|]+/g, "").trim()
     // Safari ignores the `download` attribute on data: URIs (it just tries to
     // navigate to them instead of saving), so a Blob object URL is required
-    // for the download to actually work there.
-    canvas.toBlob((blob) => {
-      if (!blob) return
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement("a")
-      link.download = `${safeName || "card"}.png`
-      link.href = url
-      document.body.append(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-    }, "image/png")
+    // for the download to actually work there. canvas.toBlob() would make one
+    // directly, but Chrome can sit on it for seconds when the card is over 1 MB.
+    const blob = await (await fetch(canvas.toDataURL("image/png"))).blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.download = `${safeName || "card"}.png`
+    link.href = url
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const isRequiemType = REQUIEM_TYPES.includes(type)
-  const isMonster = type === "monster"
+  const isMonster = MONSTER_TYPES.includes(type)
   const isCharacter = type === "character"
+  const { width, height } = cardLayout(type)
 
   return (
     <div className="wrapper">
-      <div className="preview">
-        <canvas ref={canvasRef} className="card" width={CARD_WIDTH} height={CARD_HEIGHT}>
+      <div className={type === "room" ? "preview preview--room" : "preview"}>
+        <canvas ref={canvasRef} className="card" width={width * SCALE} height={height * SCALE}>
           Your browser does not support the canvas tag.
         </canvas>
         {drawFailed && (
@@ -242,6 +251,36 @@ export function CardCreator() {
                 checked={requiem}
                 onChange={(e) => setRequiem(e.target.checked)}
               />
+            </div>
+          </div>
+        )}
+
+        {type === "event" && (
+          <div>
+            <div className="field">
+              <label htmlFor="event">Event Backdrop: </label>
+              <select id="event" value={event} onChange={(e) => setEvent(e.target.value as EventKey)}>
+                {Object.entries(EVENT_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {type === "room" && (
+          <div>
+            <div className="field">
+              <label htmlFor="room">Room Type: </label>
+              <select id="room" value={room} onChange={(e) => setRoom(e.target.value as RoomKey)}>
+                {Object.entries(ROOM_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         )}

@@ -8,7 +8,10 @@ Everything runs in the browser. Pictures you add are never uploaded anywhere.
 
 ## Card types
 
-Character, Eternal (active and passive), Item (active and passive), Loot, Trinket and Monster.
+- Character, Eternal (active and passive) and Item (active and passive)
+- Loot, Trinket (loot, active, passive and soul) and Bonus Soul
+- Monster, Boss and Mega Boss, each with a choice of floor
+- Event, Curse and Room (rooms are sideways)
 
 ## Text codes
 
@@ -21,7 +24,7 @@ Type these in the card's text box. Text that is too long shrinks to fit.
 | `f20` | Sets the line's font size (30 is normal) | Start of a line, after any icon and `g+` |
 | `[line]` `[bline]` | Draws a grey or black line across the card | On a line of its own |
 | `[c]` | Adds the ¢ symbol | Anywhere, including a monster's reward |
-| `[s]` `[s2]` | Adds 1 or 2 souls | Start of a monster's reward |
+| `[s]` `[s2]` | Adds 1 or 2 souls | Start of a monster's reward (bosses already show theirs) |
 
 For example, `[tap]g+f24Loot 1.` is a tap icon with small grey text.
 

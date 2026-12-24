@@ -1,15 +1,21 @@
 import {
   BOXED_IMAGE_TYPES,
   CARD_FRAME,
+  EVENT_BACKDROPS,
   FLOOR_BACKDROPS,
   ICON_TAGS,
   LOOT_BACKDROP,
+  MONSTER_TYPES,
   REQUIEM_BACKDROP,
   REQUIEM_TYPES,
+  ROOM_BACKDROPS,
+  ROOM_FRAMES,
   SOUL_ICONS,
   loadImage,
   type CardType,
+  type EventKey,
   type FloorKey,
+  type RoomKey,
 } from "./cardAssets"
 import { wrapText } from "./wrapText"
 
@@ -17,8 +23,33 @@ import { wrapText } from "./wrapText"
 // so we render at double resolution for a sharper preview/download and scale
 // every one of the original hand-tuned pixel coordinates accordingly.
 export const SCALE = 2
-export const CARD_WIDTH = 439 * SCALE
-export const CARD_HEIGHT = 614 * SCALE
+
+// Where things sit on an upright card, in the original site's units.
+const UPRIGHT = {
+  width: 439, height: 614,
+  titleX: 220, titleY: 55, titleWidth: 350,
+  textX: 220, textWidth: 350, textTop: 416, textBottom: 580,
+  iconX: 20,
+}
+
+// Only what differs from UPRIGHT. Rooms are sideways, so theirs all differ.
+const LAYOUTS: Partial<Record<CardType, Partial<typeof UPRIGHT>>> = {
+  character: { textTop: 440 },
+  monster: { textTop: 440, textBottom: 534 },
+  // Text on these stops above the souls printed on the frame.
+  boss: { textTop: 440, textBottom: 515 },
+  "mega-boss": { textTop: 440, textBottom: 515 },
+  "bonus-soul": { textBottom: 515 },
+  "trinket-soul": { textBottom: 515 },
+  room: {
+    width: 614, height: 439,
+    titleX: 305, titleY: 50, titleWidth: 360,
+    textX: 307, textWidth: 420, textTop: 317, textBottom: 413,
+    iconX: 68,
+  },
+}
+
+export const cardLayout = (type: CardType) => ({ ...UPRIGHT, ...LAYOUTS[type] })
 
 const px = (n: number) => n * SCALE
 
@@ -31,6 +62,8 @@ export interface CardState {
   scaled: boolean
   requiem: boolean
   floor: FloorKey
+  event: EventKey
+  room: RoomKey
   health: string
   damage: string
   mHealth: string
@@ -39,6 +72,14 @@ export interface CardState {
   reward: string
   body: string
   credits: boolean
+}
+
+function backdropFor({ type, requiem, floor, event, room }: CardState): string | undefined {
+  if (MONSTER_TYPES.includes(type)) return FLOOR_BACKDROPS[floor]
+  if (type === "event") return EVENT_BACKDROPS[event]
+  if (type === "room") return ROOM_BACKDROPS[room]
+  if (REQUIEM_TYPES.includes(type)) return requiem ? REQUIEM_BACKDROP[type] : undefined
+  return LOOT_BACKDROP[type]
 }
 
 // Ported (coordinates scaled by SCALE) from updateCard() in the original
@@ -58,37 +99,18 @@ export async function drawCard(
   }
 
   const { type } = state
-  ctx.clearRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
+  const layout = cardLayout(type)
+  const [W, H] = [px(layout.width), px(layout.height)]
+  ctx.clearRect(0, 0, W, H)
   ctx.fillStyle = "black"
 
-  if (REQUIEM_TYPES.includes(type)) {
-    if (state.requiem) {
-      const src = REQUIEM_BACKDROP[type]
-      if (src) {
-        const img = await load(src)
-        ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-      }
-    }
-  } else if (type === "loot" || type === "loot-trinket") {
-    const src = LOOT_BACKDROP[type]
-    if (src) {
-      const img = await load(src)
-      ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-    }
-  } else if (type === "monster") {
-    if (state.floor !== "blank") {
-      const src = FLOOR_BACKDROPS[state.floor]
-      if (src) {
-        const img = await load(src)
-        ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-      }
-    }
-  }
+  const backdrop = backdropFor(state)
+  if (backdrop) ctx.drawImage(await load(backdrop), 0, 0, W, H)
 
   if (uploadedImage) {
     const [x, y, w, h] = BOXED_IMAGE_TYPES.includes(type)
       ? [px(35), px(65), px(370), px(325)]
-      : [0, 0, CARD_WIDTH, CARD_HEIGHT]
+      : [0, 0, W, H]
     const { naturalWidth, naturalHeight } = uploadedImage
     if (state.scaled) {
       // Fill the box and crop the overhang evenly, so the picture never stretches.
@@ -100,15 +122,15 @@ export async function drawCard(
     }
   }
 
-  const startingHeight = type === "character" || type === "monster" ? px(440) : px(416)
+  const startingHeight = px(layout.textTop)
 
-  const frame = await load(CARD_FRAME[type])
-  ctx.drawImage(frame, 0, 0, CARD_WIDTH, CARD_HEIGHT)
+  const frame = await load((type === "room" && ROOM_FRAMES[state.room]) || CARD_FRAME[type])
+  ctx.drawImage(frame, 0, 0, W, H)
 
   ctx.fillStyle = "black"
   ctx.font = `${px(32)}px TitleFont`
   ctx.textAlign = "center"
-  ctx.fillText(state.title, px(220), px(55), px(350))
+  ctx.fillText(state.title, px(layout.titleX), px(layout.titleY), px(layout.titleWidth))
 
   // Stats typed for another card type are kept in the form, so draw only this type's.
   // The last number is the space beside each icon; two digits squeeze to fit it.
@@ -117,7 +139,7 @@ export async function drawCard(
     ctx.textAlign = "left"
     ctx.fillText(state.health, px(176), px(406), px(38))
     ctx.fillText(state.damage, px(282), px(406), px(36))
-  } else if (type === "monster") {
+  } else if (MONSTER_TYPES.includes(type)) {
     ctx.font = `${px(58)}px EndFont`
     ctx.fillText(state.mHealth, px(142), px(406), px(38))
     ctx.fillText(state.mDice, px(236), px(406))
@@ -125,18 +147,14 @@ export async function drawCard(
 
     ctx.font = `${px(34)}px BodyFont`
     let reward = state.reward.replaceAll("[c]", "¢")
-    let rewardWidth = px(270)
-    if (reward.startsWith("[s]")) {
-      reward = reward.slice(3)
-      rewardWidth = px(215) // the soul covers the right end of the bar
-      const img = await load(SOUL_ICONS.one)
-      ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
-    } else if (reward.startsWith("[s2]")) {
-      reward = reward.slice(4)
-      rewardWidth = px(215)
-      const img = await load(SOUL_ICONS.two)
-      ctx.drawImage(img, 0, 0, CARD_WIDTH, CARD_HEIGHT)
+    const soulCode = reward.match(/^\[s2?\]/)?.[0]
+    if (soulCode) reward = reward.slice(soulCode.length)
+    // Bosses have their souls printed on the frame already.
+    if (soulCode && type === "monster") {
+      ctx.drawImage(await load(soulCode === "[s]" ? SOUL_ICONS.one : SOUL_ICONS.two), 0, 0, W, H)
     }
+    // Souls cover the right end of the bar.
+    const rewardWidth = soulCode || type !== "monster" ? px(215) : px(270)
     ctx.fillText(reward, px(220), px(578), rewardWidth)
     ctx.fillText("+", px(256), px(408))
   }
@@ -173,8 +191,8 @@ export async function drawCard(
 
   const layOutBody = (scale: number) => {
     const draws: (() => void)[] = []
-    let x = px(220)
-    let maxWidth = px(350)
+    let x = px(layout.textX)
+    let maxWidth = px(layout.textWidth)
     let height = -px(25) // one normal line up, so the first line lands at startingHeight
     let bottom = 0
     let nextIconHeight = 0
@@ -187,8 +205,8 @@ export async function drawCard(
           ctx.lineWidth = px(3)
           ctx.lineCap = "round"
           ctx.beginPath()
-          ctx.moveTo(px(90), y)
-          ctx.lineTo(px(360), y)
+          ctx.moveTo(px(layout.textX - 130), y)
+          ctx.lineTo(px(layout.textX + 140), y)
           ctx.stroke()
         })
         continue
@@ -198,11 +216,11 @@ export async function drawCard(
       let next = Math.max(0, height + lineHeight)
       if (icon) {
         // Everything from the first icon down keeps clear of the icon column.
-        x = px(230)
-        maxWidth = px(292)
+        x = px(layout.textX + 10)
+        maxWidth = px(layout.textWidth - 58)
         next = Math.max(next, nextIconHeight)
         const top = startingHeight + next - px(26) * scale
-        draws.push(() => ctx.drawImage(icon, px(20), top, px(60) * scale, px(60) * scale))
+        draws.push(() => ctx.drawImage(icon, px(layout.iconX), top, px(60) * scale, px(60) * scale))
         nextIconHeight = next + px(ICON_SPACING) * scale
         bottom = Math.max(bottom, top + px(ICON_SPACING) * scale)
       }
@@ -224,16 +242,15 @@ export async function drawCard(
     return { draws, bottom }
   }
 
-  const textBottom = type === "monster" ? px(534) : px(580)
   let scale = 1
-  let layout = layOutBody(scale)
+  let fitted = layOutBody(scale)
   // shortcut: stops shrinking at 20%, already too small to read; a longer text needs editing.
-  while (layout.bottom > textBottom && scale > 0.2) {
+  while (fitted.bottom > px(layout.textBottom) && scale > 0.2) {
     scale *= 0.95
-    layout = layOutBody(scale)
+    fitted = layOutBody(scale)
   }
   ctx.textAlign = "center"
-  for (const draw of layout.draws) draw()
+  for (const draw of fitted.draws) draw()
 
   if (state.credits) {
     ctx.fillStyle = "black"
@@ -242,7 +259,7 @@ export async function drawCard(
     ctx.strokeStyle = "white"
     ctx.lineWidth = px(2)
     ctx.lineJoin = "round"
-    ctx.strokeText("Made with 4-Souls Card Creator", px(364), px(612))
-    ctx.fillText("Made with 4-Souls Card Creator", px(364), px(612))
+    ctx.strokeText("Made with 4-Souls Card Creator", px(layout.width - 75), px(layout.height - 2))
+    ctx.fillText("Made with 4-Souls Card Creator", px(layout.width - 75), px(layout.height - 2))
   }
 }

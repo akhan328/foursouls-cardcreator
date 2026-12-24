@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { existsSync } from "node:fs"
 import { after, test } from "node:test"
 import { createServer } from "vite"
 
@@ -21,11 +22,12 @@ const vite = await createServer({
   logLevel: "error",
 })
 after(() => vite.close())
-const { drawCard } = await vite.ssrLoadModule("/src/drawCard.ts")
-const { loadImage } = await vite.ssrLoadModule("/src/cardAssets.ts")
+const { cardLayout, drawCard } = await vite.ssrLoadModule("/src/drawCard.ts")
+const assets = await vite.ssrLoadModule("/src/cardAssets.ts")
+const { loadImage } = assets
 
 const blank = {
-  type: "item-active", title: "", scaled: true, requiem: false, floor: "blank",
+  type: "item-active", title: "", scaled: true, requiem: false, floor: "blank", event: "blank", room: "blank",
   health: "", damage: "", mHealth: "", mDice: "", mDamage: "", reward: "", body: "", credits: false,
 }
 
@@ -205,7 +207,7 @@ test("a card only shows the stats its own type uses", async () => {
   }
   assert.deepEqual(await shown("character"), ["2", "1"])
   assert.deepEqual(await shown("monster"), ["3", "4", "5", "6¢", "+"])
-  for (const type of ["item-active", "eternal-passive", "loot", "loot-trinket"]) assert.deepEqual(await shown(type), [])
+  for (const type of ["item-active", "eternal-passive", "loot", "loot-trinket", "event", "curse", "room"]) assert.deepEqual(await shown(type), [])
 })
 
 test("two-digit health and damage are limited to their slots", async () => {
@@ -237,4 +239,75 @@ test("the credit has a light outline so it shows on dark art", async () => {
   const outline = ctx.calls.findIndex((c) => c[0] === "strokeText" && c[1].startsWith("Made with") && c[2] === "white")
   const fill = ctx.calls.findIndex((c) => c[0] === "fillText" && c[1].startsWith("Made with"))
   assert.ok(outline >= 0 && outline < fill)
+})
+
+const artFor = async (state) => {
+  const ctx = fakeCtx()
+  await drawCard(ctx, { ...blank, ...state }, null)
+  return { ctx, art: ctx.calls.filter((c) => c[0] === "drawImage").map((c) => c[1].path) }
+}
+
+test("every card type and backdrop only uses art that exists", async () => {
+  const options = [
+    ...assets.CARD_TYPES.flatMap((type) => [{ type }, { type, requiem: true }]),
+    ...["monster", "boss", "mega-boss"].flatMap((type) => assets.FLOOR_KEYS.map((floor) => ({ type, floor }))),
+    ...Object.keys(assets.EVENT_LABELS).map((event) => ({ type: "event", event })),
+    ...Object.keys(assets.ROOM_LABELS).map((room) => ({ type: "room", room })),
+  ]
+  assert.equal(assets.CARD_TYPES.length, 17)
+  for (const state of options) {
+    const { art } = await artFor(state)
+    assert.ok(art.length >= 1, `${state.type} draws nothing`)
+    for (const path of art) assert.ok(existsSync(`public${path}`), `${JSON.stringify(state)} needs ${path}`)
+  }
+})
+
+test("choosing a backdrop puts it behind the card's frame", async () => {
+  for (const [state, backdrop] of [
+    [{ type: "boss", floor: "caves" }, "floors/caves"],
+    [{ type: "mega-boss", floor: "womb" }, "floors/womb"],
+    [{ type: "event", event: "blue" }, "event/blue"],
+    [{ type: "room", room: "angel" }, "room/angel"],
+    [{ type: "curse", requiem: true }, "curse-requiem"],
+    [{ type: "bonus-soul", requiem: true }, "bonus-soul-requiem"],
+    [{ type: "trinket-active", requiem: true }, "trinket-active-requiem"],
+  ]) {
+    const { art } = await artFor(state)
+    assert.equal(art.length, 2, `${state.type} drew ${art}`)
+    assert.ok(art[0].includes(backdrop), `${state.type} drew ${art[0]} first`)
+  }
+})
+
+test("rooms are sideways and every other card is upright", () => {
+  for (const type of assets.CARD_TYPES) {
+    const { width, height } = cardLayout(type)
+    assert.deepEqual([width, height], type === "room" ? [614, 439] : [439, 614], type)
+  }
+})
+
+test("a room's title and text stay inside its own boxes", async () => {
+  const { lines } = await bodyLines("[tap] " + Array(4).fill(SENTENCE).join("\n"), "room")
+  for (const l of lines) {
+    assert.ok(l.left >= 252 && l.right <= 1070, `"${l.text}" spans ${l.left} to ${l.right}`)
+    assert.ok(l.y > 580 && l.y <= 826, `"${l.text}" sits at ${l.y}`)
+  }
+  const { ctx } = await artFor({ type: "room", title: "WWWWWWWWWWWWWWWWWW" })
+  const [, , x, y, maxWidth] = ctx.calls.find((c) => c[0] === "fillText" && c[1].startsWith("WWW"))
+  assert.ok(x - maxWidth / 2 >= 230 && x + maxWidth / 2 <= 990 && y > 60 && y < 120)
+})
+
+test("long text stops above the souls printed on a card", async () => {
+  for (const type of ["boss", "mega-boss", "bonus-soul", "trinket-soul"]) {
+    const { lines } = await bodyLines(Array(4).fill(SENTENCE).join("\n"), type)
+    assert.ok(lines.at(-1).y <= 1030, `${type} text ends at ${lines.at(-1).y}`)
+  }
+})
+
+test("bosses show monster stats and never stack a second soul", async () => {
+  for (const type of ["boss", "mega-boss"]) {
+    const { ctx, art } = await artFor({ ...FULL_STATS, type, reward: "[s2]6[c]" })
+    assert.deepEqual(ctx.texts.map((t) => t.text).filter(Boolean), ["3", "4", "5", "6¢", "+"])
+    assert.ok(!art.some((path) => path.includes("soul-")), `${type} drew ${art}`)
+    assert.ok(ctx.calls.find((c) => c[1] === "6¢")[4] <= 430, "reward runs into the soul")
+  }
 })

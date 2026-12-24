@@ -45,6 +45,11 @@
   aspect-ratio: 439 / 614;
 }
 
+/* Room cards are sideways. */
+.preview--room .card {
+  aspect-ratio: 614 / 439;
+}
+
 .preview-hint {
   font-size: 12px;
   color: #6b6375;
@@ -266,6 +271,10 @@ button:hover {
     padding-bottom: 6px;
     background: #f4f3ec;
     box-shadow: 0 0 0 3px #f4f3ec; /* hides the edges of fields passing behind */
+  }
+
+  .preview--room {
+    top: calc(var(--card-width) * -0.15);
   }
 
   .preview-hint {
